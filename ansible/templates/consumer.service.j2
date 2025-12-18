@@ -1,0 +1,15 @@
+[Unit]
+Description=MySQL Kafka Consumer
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ consumer_user | default('consumer') }}
+WorkingDirectory=/opt/mysql-kafka-consumer
+EnvironmentFile=/opt/mysql-kafka-consumer/.env
+ExecStart=/opt/mysql-kafka-consumer/venv/bin/python /opt/mysql-kafka-consumer/app.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

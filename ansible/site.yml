@@ -1,0 +1,113 @@
+---
+- hosts: logging-pipeline
+  become: yes
+  vars:
+    consumer_dir: /opt/mysql-kafka-consumer
+  tasks:
+    - name: Ensure consumer user exists
+      user:
+        name: "{{ consumer_user }}"
+        shell: /bin/bash
+        create_home: yes
+
+    - name: Install packages for consumer
+      apt:
+        name:
+          - python3
+          - python3-venv
+          - python3-pip
+          - rsyslog
+        state: present
+        update_cache: yes
+
+    - name: Deploy rsyslog config for MySQL → Kafka
+      template:
+        src: templates/mysql-to-kafka.conf.j2
+        dest: /etc/rsyslog.d/50-mysql-to-kafka.conf
+        owner: root
+        group: root
+        mode: '0644'
+      notify:
+        - restart rsyslog
+
+    - name: Create consumer directory
+      file:
+        path: "{{ consumer_dir }}"
+        state: directory
+        owner: "{{ consumer_user }}"
+        group: "{{ consumer_user }}"
+        mode: '0755'
+
+    - name: Copy consumer app
+      copy:
+        src: ../consumer/app.py
+        dest: "{{ consumer_dir }}/app.py"
+        owner: "{{ consumer_user }}"
+        group: "{{ consumer_user }}"
+        mode: '0644'
+
+    - name: Copy requirements.txt
+      copy:
+        src: ../consumer/requirements.txt
+        dest: "{{ consumer_dir }}/requirements.txt"
+        owner: "{{ consumer_user }}"
+        group: "{{ consumer_user }}"
+        mode: '0644'
+
+    - name: Create virtualenv
+      command: python3 -m venv venv
+      args:
+        chdir: "{{ consumer_dir }}"
+      creates: "{{ consumer_dir }}/venv/bin/activate"
+
+    - name: Install Python dependencies
+      command: "{{ consumer_dir }}/venv/bin/pip install -r requirements.txt"
+      args:
+        chdir: "{{ consumer_dir }}"
+
+    - name: Create env file for consumer
+      copy:
+        dest: "{{ consumer_dir }}/.env"
+        content: |
+          KAFKA_BOOTSTRAP_SERVERS={{ kafka_bootstrap_servers }}
+          KAFKA_TOPIC={{ kafka_topic }}
+          KAFKA_GROUP_ID=mysql-logs-consumer
+
+          PG_HOST={{ pg_host }}
+          PG_PORT={{ pg_port }}
+          PG_DB={{ pg_db }}
+          PG_USER={{ pg_user }}
+          PG_PASSWORD={{ pg_password }}
+
+          BATCH_SIZE=100
+          POLL_TIMEOUT_MS=1000
+        owner: "{{ consumer_user }}"
+        group: "{{ consumer_user }}"
+        mode: '0600'
+
+    - name: Deploy systemd service for consumer
+      template:
+        src: templates/consumer.service.j2
+        dest: /etc/systemd/system/mysql-kafka-consumer.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify:
+        - restart consumer
+
+    - name: Enable and start consumer service
+      systemd:
+        name: mysql-kafka-consumer.service
+        enabled: yes
+        state: started
+
+  handlers:
+    - name: restart rsyslog
+      systemd:
+        name: rsyslog
+        state: restarted
+
+    - name: restart consumer
+      systemd:
+        name: mysql-kafka-consumer.service
+        state: restarted

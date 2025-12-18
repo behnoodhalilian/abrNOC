@@ -1,0 +1,10 @@
+kafka_bootstrap_servers: "localhost:9092"
+kafka_topic: "mysql-logs"
+
+consumer_user: "consumer"
+
+pg_host: "localhost"
+pg_port: 5432
+pg_db: "logsdb"
+pg_user: "logsuser"
+pg_password: "logspass"

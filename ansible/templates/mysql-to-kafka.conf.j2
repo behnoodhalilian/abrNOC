@@ -1,0 +1,16 @@
+module(load="imfile")
+module(load="omkafka")
+
+input(type="imfile"
+      File="/var/log/mysql/mysql.log"
+      Tag="mysql"
+      Severity="info"
+      Facility="local0")
+
+action(
+  type="omkafka"
+  topic="{{ kafka_topic | default('mysql-logs') }}"
+  broker=["{{ kafka_bootstrap_servers | default('localhost:9092') }}"]
+  partitions.auto="on"
+  template="RSYSLOG_TraditionalFileFormat"
+)
